@@ -53,7 +53,7 @@ cd examples/biblios/backend
 cp .env.example .env
 # Edit .env with your database credentials
 
-# Install dependencies using Poetry
+# IMPORTANT: Install dependencies (this will install PyDomain framework locally)
 poetry install
 
 # Activate the virtual environment (Poetry 2.0+)
@@ -292,10 +292,19 @@ Poetry 2.0+ removed the `shell` command by default. You have three options:
 - Backend: Change port in `uvicorn` command or use `--port 8001`
 - Frontend: Change port in `vite.config.ts`
 
-### Module Import Errors
-- Ensure you're in the correct directory
-- Check virtual environment is activated
-- Reinstall dependencies: `poetry install` or `pip install -r requirements.txt`
+### Module Import Errors (PyDomain Not Found)
+If you get `ModuleNotFoundError: No module named 'pydomain'`:
+
+1. **Ensure you're in the correct directory**: `cd examples/biblios/backend`
+2. **Install dependencies with Poetry**: `poetry install` (this installs PyDomain locally)
+3. **Check virtual environment is activated** or use `poetry run` prefix
+4. **For pip users**: First install PyDomain framework:
+   ```bash
+   cd ../../../  # Go to PyDomain root
+   pip install -e .
+   cd examples/biblios/backend
+   pip install -r requirements.txt
+   ```
 
 ### Windows PowerShell Script Execution Error
 If you get "cannot be loaded because running scripts is disabled" error:
