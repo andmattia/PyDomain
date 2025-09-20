@@ -56,14 +56,26 @@ cp .env.example .env
 # Install dependencies using Poetry
 poetry install
 
-# Activate the Poetry shell
-poetry shell
+# Activate the virtual environment (Poetry 2.0+)
+# Option A: Use poetry run for each command
+poetry run python seed_data.py
+poetry run uvicorn main:app --reload --host 0.0.0.0 --port 8000
 
-# Create database tables and seed data
+# Option B: Activate the environment in your shell
+# On macOS/Linux:
+source $(poetry env info --path)/bin/activate
+# On Windows (PowerShell):
+& ((poetry env info --path) + "\Scripts\activate.ps1")
+# On Windows (Command Prompt):
+call ((poetry env info --path) + "\Scripts\activate.bat")
+
+# Then run commands normally:
 python seed_data.py
-
-# Run the application
 uvicorn main:app --reload --host 0.0.0.0 --port 8000
+
+# Option C: Install the shell plugin (if you prefer the old behavior)
+poetry self add poetry-plugin-shell
+poetry shell
 ```
 
 ### Option 2: Using pip with Virtual Environment
@@ -78,8 +90,10 @@ python3 -m venv venv
 # Activate virtual environment
 # On macOS/Linux:
 source venv/bin/activate
-# On Windows:
-# venv\Scripts\activate
+# On Windows (PowerShell):
+venv\Scripts\Activate.ps1
+# On Windows (Command Prompt):
+venv\Scripts\activate.bat
 
 # Copy environment variables
 cp .env.example .env
@@ -134,6 +148,38 @@ Download and install PostgreSQL from https://www.postgresql.org/download/windows
 ### Docker (Alternative)
 ```bash
 docker run --name biblios-postgres -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=biblios -p 5432:5432 -d postgres:13
+```
+
+## Quick Start Commands Summary
+
+### Using Poetry (Recommended - Quick Version)
+```bash
+# Backend
+cd examples/biblios/backend
+poetry install
+poetry run python seed_data.py
+poetry run uvicorn main:app --reload
+
+# Frontend (in a new terminal)
+cd examples/biblios/frontend
+npm install
+npm run dev
+```
+
+### Using pip (Alternative - Quick Version)
+```bash
+# Backend
+cd examples/biblios/backend
+python3 -m venv venv
+source venv/bin/activate  # On Windows: venv\Scripts\activate
+pip install -r requirements.txt
+python seed_data.py
+uvicorn main:app --reload
+
+# Frontend (in a new terminal)
+cd examples/biblios/frontend
+npm install
+npm run dev
 ```
 
 ## Default Users
@@ -212,6 +258,26 @@ npm run preview   # Preview production build
 
 ## Troubleshooting
 
+### Poetry Shell Command Not Found (Poetry 2.0+)
+Poetry 2.0+ removed the `shell` command by default. You have three options:
+
+1. **Use `poetry run` prefix**:
+   ```bash
+   poetry run python seed_data.py
+   poetry run uvicorn main:app --reload
+   ```
+
+2. **Manually activate the environment**:
+   ```bash
+   source $(poetry env info --path)/bin/activate
+   ```
+
+3. **Install the shell plugin**:
+   ```bash
+   poetry self add poetry-plugin-shell
+   poetry shell
+   ```
+
 ### Database Connection Error
 - Ensure PostgreSQL is running
 - Check database credentials in `.env` file
@@ -230,6 +296,12 @@ npm run preview   # Preview production build
 - Ensure you're in the correct directory
 - Check virtual environment is activated
 - Reinstall dependencies: `poetry install` or `pip install -r requirements.txt`
+
+### Windows PowerShell Script Execution Error
+If you get "cannot be loaded because running scripts is disabled" error:
+```powershell
+Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
+```
 
 ## Technology Stack
 

@@ -1,4 +1,4 @@
-from sqlalchemy import Column, String, Integer, Boolean, DateTime, Date, Decimal, Enum as SQLEnum, ForeignKey, Text, Index
+from sqlalchemy import Column, String, Integer, Boolean, DateTime, Date, Enum as SQLEnum, ForeignKey, Text, Index, Numeric
 from sqlalchemy.orm import declarative_base, relationship
 from datetime import datetime
 import uuid
@@ -70,8 +70,8 @@ class MemberModel(Base):
     date_of_birth = Column(Date)
     max_books_allowed = Column(Integer, default=5, nullable=False)
     current_borrowed_count = Column(Integer, default=0, nullable=False)
-    total_fines = Column(Decimal(10, 2), default=0, nullable=False)
-    outstanding_fines = Column(Decimal(10, 2), default=0, nullable=False)
+    total_fines = Column(Numeric(10, 2), default=0, nullable=False)
+    outstanding_fines = Column(Numeric(10, 2), default=0, nullable=False)
 
     # Audit fields
     creation_time = Column(DateTime, default=datetime.utcnow, nullable=False)
@@ -104,7 +104,7 @@ class LoanModel(Base):
     status = Column(SQLEnum(LoanStatus), default=LoanStatus.ACTIVE, nullable=False, index=True)
     renewal_count = Column(Integer, default=0, nullable=False)
     max_renewals = Column(Integer, default=2, nullable=False)
-    fine_amount = Column(Decimal(10, 2), default=0, nullable=False)
+    fine_amount = Column(Numeric(10, 2), default=0, nullable=False)
     fine_paid = Column(Boolean, default=False, nullable=False)
 
     # Audit fields
