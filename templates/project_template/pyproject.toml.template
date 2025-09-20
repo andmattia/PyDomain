@@ -27,7 +27,7 @@ alembic = "^1.12.0"
 asyncpg = {version = "^0.29.0", markers = "python_version < '3.13'"}
 asyncpg313 = {version = "^0.30.0", markers = "python_version >= '3.13'"}
 
-# Validation - Python version specific
+# Validation - Python version specific (avoids Rust compilation issues)
 pydantic = {version = "^2.5.0", markers = "python_version < '3.13'"}
 pydantic313 = {version = "^2.8.0", markers = "python_version >= '3.13'"}
 pydantic-settings = "^2.1.0"
@@ -36,6 +36,9 @@ pydantic-settings = "^2.1.0"
 python-jose = {extras = ["cryptography"], version = "^3.3.0"}
 passlib = {extras = ["bcrypt"], version = "^1.7.4"}
 python-multipart = "^0.0.6"
+
+# Dependency Injection - Python 3.13 compatible
+dependency-injector = "^4.43.0"
 
 # Development dependencies
 [tool.poetry.group.dev.dependencies]

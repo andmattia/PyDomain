@@ -9,8 +9,8 @@ alembic==1.12.1
 asyncpg>=0.30.0
 
 # Validation and serialization
-pydantic==2.5.0
-pydantic-settings==2.1.0
+pydantic>=2.8.0
+pydantic-settings>=2.1.0
 
 # Authentication
 python-jose[cryptography]==3.3.0
@@ -34,4 +34,4 @@ ruff==0.1.6
 httpx==0.25.2
 
 # PyDomain framework dependencies
-dependency-injector==4.41.0
+dependency-injector>=4.43.0

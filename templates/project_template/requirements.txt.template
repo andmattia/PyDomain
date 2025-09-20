@@ -15,7 +15,7 @@ alembic>=1.12.0,<2.0.0
 asyncpg>=0.29.0,<0.30.0; python_version < "3.13"
 asyncpg>=0.30.0; python_version >= "3.13"
 
-# Validation - Version specific for Python 3.13
+# Validation - Version specific for Python 3.13 (avoids Rust compilation)
 pydantic>=2.5.0,<3.0.0; python_version < "3.13"
 pydantic>=2.8.0,<3.0.0; python_version >= "3.13"
 pydantic-settings>=2.1.0,<3.0.0
@@ -34,3 +34,6 @@ httpx>=0.25.0  # For testing
 black>=23.11.0
 ruff>=0.1.0
 mypy>=1.7.0
+
+# Dependency Injection - Python 3.13 compatible version
+dependency-injector>=4.43.0,<5.0.0

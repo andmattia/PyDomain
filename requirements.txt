@@ -7,16 +7,19 @@ uvicorn[standard]>=0.24.0
 # Database
 sqlalchemy>=2.0.0
 alembic>=1.12.0
+# PostgreSQL - Python 3.13 requires asyncpg 0.30.0+ for C API compatibility
 asyncpg>=0.29.0,<0.30.0; python_version < "3.13"  # PostgreSQL
 asyncpg>=0.30.0; python_version >= "3.13"  # PostgreSQL (Python 3.13+ compatible)
 aiomysql>=0.2.0  # MySQL
 pymongo>=4.6.0   # MongoDB
 
 # Core Dependencies
+# Validation - Python 3.13 requires newer version to avoid Rust compilation
 pydantic>=2.5.0,<3.0.0; python_version < "3.13"
 pydantic>=2.8.0,<3.0.0; python_version >= "3.13"
 pydantic-settings>=2.1.0
-dependency-injector>=4.41.0
+# Dependency Injection - Python 3.13 compatible version
+dependency-injector>=4.43.0,<5.0.0
 
 # Authentication & Security
 python-jose[cryptography]>=3.3.0

@@ -24,7 +24,16 @@ dependencies:
     "3.10": ">=2.5.0,<3.0.0"
     "3.11": ">=2.5.0,<3.0.0"
     "3.12": ">=2.5.0,<3.0.0"
-    "3.13": ">=2.8.0"  # Better Python 3.13 support
+    "3.13": ">=2.8.0"  # Python 3.13 requires newer version to avoid Rust compilation
+    reason: "Python 3.13 needs pydantic>=2.8.0 with pre-built wheels to avoid Rust compilation issues"
+
+  dependency-injector:
+    "3.9": ">=4.41.0,<5.0.0"
+    "3.10": ">=4.41.0,<5.0.0"
+    "3.11": ">=4.41.0,<5.0.0"
+    "3.12": ">=4.41.0,<5.0.0"
+    "3.13": ">=4.43.0,<5.0.0"  # Python 3.13 requires newer version
+    reason: "Python 3.13 needs dependency-injector>=4.43.0 for compatibility"
 
   fastapi:
     all: ">=0.104.0,<1.0.0"
@@ -39,3 +48,15 @@ incompatibilities:
     python: "3.13"
     issue: "C API compatibility - _PyLong_AsByteArray signature changed"
     solution: "Use asyncpg>=0.30.0"
+
+  - package: "pydantic"
+    version: "2.5.0"
+    python: "3.13"
+    issue: "pydantic-core requires Rust compilation, fails with maturin build errors"
+    solution: "Use pydantic>=2.8.0 which has pre-built wheels for Python 3.13"
+
+  - package: "dependency-injector"
+    version: "4.41.0"
+    python: "3.13"
+    issue: "Package version not available for Python 3.13"
+    solution: "Use dependency-injector>=4.43.0"
