@@ -6,9 +6,9 @@ from application.services import BookService
 from application.dtos import (
     BookDto, CreateBookDto, UpdateBookDto, BookSearchDto
 )
-from pydomain.ddd.application import PagedResultDto
+from application.services import PagedResultDto
 
-from main import get_session
+from database import get_session
 
 router = APIRouter()
 
@@ -53,6 +53,18 @@ async def get_book(
         raise HTTPException(status_code=404, detail=str(e))
 
 
+@router.get("/", response_model=PagedResultDto[BookDto])
+async def get_books(
+    page: int = 1,
+    page_size: int = 10,
+    session: AsyncSession = Depends(get_session)
+):
+    """Get all books with pagination"""
+    service = BookService(session)
+    search_dto = BookSearchDto(skip_count=(page - 1) * page_size, max_result_count=page_size)
+    return await service.search_books(search_dto)
+
+
 @router.post("/search", response_model=PagedResultDto[BookDto])
 async def search_books(
     dto: BookSearchDto,
@@ -94,8 +106,8 @@ async def get_book_by_isbn(
 async def get_categories(session: AsyncSession = Depends(get_session)):
     """Get all book categories"""
     from sqlalchemy import select, distinct
-    from domain.entities import Book
+    from infrastructure.database import BookModel
 
-    result = await session.execute(select(distinct(Book.category)))
+    result = await session.execute(select(distinct(BookModel.category)))
     categories = result.scalars().all()
     return [cat for cat in categories if cat]

@@ -1,8 +1,28 @@
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Optional, List
+from typing import Optional, List, Dict, Any, Generic, TypeVar
 from pydantic import BaseModel, Field, EmailStr
-from pydomain.ddd.application import EntityDto, AuditedEntityDto, PagedAndSortedResultRequestDto
+
+# Type variable for generic DTOs
+T = TypeVar('T')
+
+# Base DTOs for the application
+class EntityDto(BaseModel, Generic[T]):
+    """Base class for entity DTOs."""
+    id: T = Field(..., description="Entity identifier")
+
+class AuditedEntityDto(EntityDto[T]):
+    """Base class for audited entity DTOs."""
+    created_at: datetime = Field(..., description="Creation timestamp")
+    updated_at: Optional[datetime] = Field(None, description="Last update timestamp")
+    created_by: Optional[str] = Field(None, description="Creator identifier")
+    updated_by: Optional[str] = Field(None, description="Last updater identifier")
+
+class PagedAndSortedResultRequestDto(BaseModel):
+    skip: int = 0
+    limit: int = 10
+    sort_by: Optional[str] = None
+    sort_desc: bool = False
 
 from domain.entities import BookStatus, MemberStatus, LoanStatus, ReservationStatus
 

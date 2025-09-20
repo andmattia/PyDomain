@@ -4,13 +4,54 @@ from decimal import Decimal
 from enum import Enum
 import uuid
 
-from pydomain.ddd.domain import (
-    FullAuditedAggregateRoot,
-    AuditedEntity,
-    Entity,
-    ValueObject,
-    DomainEvent
-)
+# Base domain classes
+from typing import Generic, TypeVar, List
+from datetime import datetime
+
+T = TypeVar('T')
+
+class DomainEvent:
+    """Base domain event class"""
+    def __init__(self):
+        self.occurred_on = datetime.utcnow()
+        self.event_id = str(uuid.uuid4())
+
+class Entity(Generic[T]):
+    """Base entity class"""
+    def __init__(self, id: T):
+        self.id = id
+        self._domain_events: List[DomainEvent] = []
+    
+    def add_domain_event(self, event: DomainEvent) -> None:
+        """Add domain event"""
+        self._domain_events.append(event)
+    
+    def clear_domain_events(self) -> List[DomainEvent]:
+        """Clear and return domain events"""
+        events = self._domain_events.copy()
+        self._domain_events.clear()
+        return events
+
+class AuditedEntity(Entity[T]):
+    """Audited entity with creation and modification tracking"""
+    def __init__(self, id: T):
+        super().__init__(id)
+        self.creation_time = datetime.utcnow()
+        self.creator_user_id: Optional[str] = None
+        self.last_modification_time: Optional[datetime] = None
+        self.last_modifier_user_id: Optional[str] = None
+
+class FullAuditedAggregateRoot(AuditedEntity[T]):
+    """Full audited aggregate root with soft delete"""
+    def __init__(self, id: T):
+        super().__init__(id)
+        self.is_deleted = False
+        self.deletion_time: Optional[datetime] = None
+        self.deleter_user_id: Optional[str] = None
+
+class ValueObject:
+    """Base value object class"""
+    pass
 
 
 class BookStatus(Enum):

@@ -1,10 +1,19 @@
-from datetime import date, timedelta
-from decimal import Decimal
 from typing import List, Optional
+from datetime import datetime, date, timedelta
+from decimal import Decimal
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, and_, or_
+from pydomain.ddd.application import PagedResultDto, ApplicationService
+from infrastructure.database import (
+    BookModel, MemberModel, LoanModel, ReservationModel
+)
 
-from pydomain.ddd.application import ApplicationService, PagedResultDto, BusinessException
+class BusinessException(Exception):
+    """Base exception for business logic errors."""
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+        self.message = message
 
 from domain.entities import (
     Book, Member, Loan, Reservation,
@@ -21,7 +30,7 @@ from application.dtos import (
 
 
 class BookService(ApplicationService):
-    """Book management service"""
+    """Service for managing books"""
 
     def __init__(self, session: AsyncSession):
         self.session = session
@@ -30,12 +39,12 @@ class BookService(ApplicationService):
         """Create a new book"""
         # Check if ISBN already exists
         existing = await self.session.scalar(
-            select(Book).where(Book.isbn == dto.isbn)
+            select(BookModel).where(BookModel.isbn == dto.isbn)
         )
         if existing:
             raise BusinessException("DUPLICATE_ISBN", f"Book with ISBN {dto.isbn} already exists")
 
-        book = Book(
+        db_book = BookModel(
             isbn=dto.isbn,
             title=dto.title,
             author=dto.author,
@@ -46,134 +55,114 @@ class BookService(ApplicationService):
 
         # Set optional fields
         if dto.total_copies:
-            book.total_copies = dto.total_copies
-            book.available_copies = dto.total_copies
+            db_book.total_copies = dto.total_copies
+            db_book.available_copies = dto.total_copies
         if dto.location:
-            book.location = dto.location
+            db_book.location = dto.location
         if dto.description:
-            book.description = dto.description
+            db_book.description = dto.description
         if dto.cover_image_url:
-            book.cover_image_url = dto.cover_image_url
+            db_book.cover_image_url = dto.cover_image_url
         if dto.language:
-            book.language = dto.language
+            db_book.language = dto.language
         if dto.pages:
-            book.pages = dto.pages
+            db_book.pages = dto.pages
         if dto.edition:
-            book.edition = dto.edition
+            db_book.edition = dto.edition
 
-        self.session.add(book)
+        self.session.add(db_book)
         await self.session.commit()
-        await self.session.refresh(book)
+        await self.session.refresh(db_book)
 
-        return self._map_to_book_dto(book)
+        return self._map_to_book_dto(db_book)
 
     async def update_book(self, id: str, dto: UpdateBookDto) -> BookDto:
-        """Update book information"""
-        book = await self.session.get(Book, id)
+        """Update an existing book"""
+        result = await self.session.execute(
+            select(BookModel).where(BookModel.id == id)
+        )
+        book = result.scalar_one_or_none()
+        
         if not book:
-            raise BusinessException("BOOK_NOT_FOUND", f"Book with ID {id} not found")
-
-        # Update fields if provided
-        if dto.title:
-            book.title = dto.title
-        if dto.author:
-            book.author = dto.author
-        if dto.publisher:
-            book.publisher = dto.publisher
-        if dto.publication_year:
-            book.publication_year = dto.publication_year
-        if dto.category:
-            book.category = dto.category
-        if dto.total_copies is not None:
-            diff = dto.total_copies - book.total_copies
-            book.total_copies = dto.total_copies
-            book.available_copies = max(0, book.available_copies + diff)
-        if dto.location is not None:
-            book.location = dto.location
-        if dto.description is not None:
-            book.description = dto.description
-        if dto.cover_image_url is not None:
-            book.cover_image_url = dto.cover_image_url
-        if dto.language:
-            book.language = dto.language
-        if dto.pages is not None:
-            book.pages = dto.pages
-        if dto.edition is not None:
-            book.edition = dto.edition
-
+            raise BusinessException("BOOK_NOT_FOUND", f"Book with id {id} not found")
+        
+        # Update fields
+        for field, value in dto.dict(exclude_unset=True).items():
+            setattr(book, field, value)
+        
         await self.session.commit()
         await self.session.refresh(book)
-
+        
         return self._map_to_book_dto(book)
 
     async def get_book(self, id: str) -> BookDto:
         """Get book by ID"""
-        book = await self.session.get(Book, id)
+        book = await self.session.get(BookModel, id)
         if not book:
             raise BusinessException("BOOK_NOT_FOUND", f"Book with ID {id} not found")
         return self._map_to_book_dto(book)
 
     async def search_books(self, dto: BookSearchDto) -> PagedResultDto[BookDto]:
         """Search books with filters"""
-        query = select(Book).where(Book.is_deleted == False)
+        query = select(BookModel).where(BookModel.is_deleted == False)
 
         # Apply filters
         if dto.title:
-            query = query.where(Book.title.ilike(f"%{dto.title}%"))
+            query = query.where(BookModel.title.ilike(f"%{dto.title}%"))
         if dto.author:
-            query = query.where(Book.author.ilike(f"%{dto.author}%"))
+            query = query.where(BookModel.author.ilike(f"%{dto.author}%"))
         if dto.isbn:
-            query = query.where(Book.isbn == dto.isbn)
+            query = query.where(BookModel.isbn == dto.isbn)
         if dto.category:
-            query = query.where(Book.category == dto.category)
+            query = query.where(BookModel.category == dto.category)
         if dto.status:
-            query = query.where(Book.status == dto.status)
+            query = query.where(BookModel.status == dto.status)
 
         # Count total
         count_query = select(func.count()).select_from(query.subquery())
         total = await self.session.scalar(count_query)
 
         # Apply sorting
-        if dto.sorting:
-            # Parse sorting string (e.g., "title asc, author desc")
-            pass
+        if dto.sort_by:
+            if dto.sort_desc:
+                query = query.order_by(getattr(BookModel, dto.sort_by).desc())
+            else:
+                query = query.order_by(getattr(BookModel, dto.sort_by))
         else:
-            query = query.order_by(Book.title)
+            query = query.order_by(BookModel.title)
 
         # Apply pagination
-        query = query.offset(dto.skip).limit(dto.max_result_count)
+        query = query.offset(dto.skip).limit(dto.limit)
 
         result = await self.session.execute(query)
         books = result.scalars().all()
 
         return PagedResultDto(
-            total_count=total or 0,
             items=[self._map_to_book_dto(book) for book in books],
+            total_count=total or 0,
             skip=dto.skip,
-            max_result_count=dto.max_result_count
+            max_result_count=dto.limit
         )
 
     async def delete_book(self, id: str) -> None:
-        """Soft delete a book"""
-        book = await self.session.get(Book, id)
+        """Delete book by ID"""
+        book = await self.session.get(BookModel, id)
         if not book:
-            raise BusinessException("BOOK_NOT_FOUND", f"Book with ID {id} not found")
-
-        # Check if book has active loans
-        active_loans = await self.session.scalar(
-            select(func.count()).select_from(Loan).where(
-                and_(Loan.book_id == id, Loan.status == LoanStatus.ACTIVE)
-            )
-        )
-        if active_loans > 0:
-            raise BusinessException("BOOK_HAS_LOANS", "Cannot delete book with active loans")
-
+            raise BusinessException("BOOK_NOT_FOUND", f"Book with id {id} not found")
+        
+        # Soft delete
         book.is_deleted = True
-        book.deletion_time = date.today()
+        book.deletion_time = datetime.utcnow()
+        
         await self.session.commit()
 
-    def _map_to_book_dto(self, book: Book) -> BookDto:
-        """Map book entity to DTO"""
+    def _map_to_book_dto(self, book: BookModel) -> BookDto:
+        """Map book model to DTO"""
+        # Ensure proper default values for None fields
+        cover_image_url = book.cover_image_url if book.cover_image_url is not None else ""
+        edition = book.edition if book.edition is not None else "1st"
+        created_at = book.creation_time if book.creation_time is not None else datetime.utcnow()
+        
         return BookDto(
             id=book.id,
             isbn=book.isbn,
@@ -185,16 +174,16 @@ class BookService(ApplicationService):
             status=book.status,
             total_copies=book.total_copies,
             available_copies=book.available_copies,
-            location=book.location,
-            description=book.description,
-            cover_image_url=book.cover_image_url,
-            language=book.language,
-            pages=book.pages,
-            edition=book.edition,
-            creation_time=book.creation_time,
-            creator_id=book.creator_id,
-            last_modification_time=book.last_modification_time,
-            last_modifier_id=book.last_modifier_id
+            location=book.location or "",
+            description=book.description or "",
+            cover_image_url=cover_image_url,
+            language=book.language or "English",
+            pages=book.pages or 0,
+            edition=edition,
+            created_at=created_at,
+            created_by=book.creator_id,
+            updated_at=book.last_modification_time,
+            updated_by=book.last_modifier_id
         )
 
 
@@ -208,12 +197,12 @@ class MemberService(ApplicationService):
         """Register a new member"""
         # Check if email already exists
         existing = await self.session.scalar(
-            select(Member).where(Member.email == dto.email)
+            select(MemberModel).where(MemberModel.email == dto.email)
         )
         if existing:
             raise BusinessException("DUPLICATE_EMAIL", f"Member with email {dto.email} already exists")
 
-        member = Member(
+        member = MemberModel(
             email=dto.email,
             first_name=dto.first_name,
             last_name=dto.last_name,
@@ -240,7 +229,7 @@ class MemberService(ApplicationService):
 
     async def update_member(self, id: str, dto: UpdateMemberDto) -> MemberDto:
         """Update member information"""
-        member = await self.session.get(Member, id)
+        member = await self.session.get(MemberModel, id)
         if not member:
             raise BusinessException("MEMBER_NOT_FOUND", f"Member with ID {id} not found")
 
@@ -271,39 +260,39 @@ class MemberService(ApplicationService):
 
     async def get_member(self, id: str) -> MemberDto:
         """Get member by ID"""
-        member = await self.session.get(Member, id)
+        member = await self.session.get(MemberModel, id)
         if not member:
             raise BusinessException("MEMBER_NOT_FOUND", f"Member with ID {id} not found")
         return self._map_to_member_dto(member)
 
     async def search_members(self, dto: MemberSearchDto) -> PagedResultDto[MemberDto]:
         """Search members with filters"""
-        query = select(Member).where(Member.is_deleted == False)
+        query = select(MemberModel).where(MemberModel.is_deleted == False)
 
         # Apply filters
         if dto.name:
             query = query.where(
                 or_(
-                    Member.first_name.ilike(f"%{dto.name}%"),
-                    Member.last_name.ilike(f"%{dto.name}%")
+                    MemberModel.first_name.ilike(f"%{dto.name}%"),
+                    MemberModel.last_name.ilike(f"%{dto.name}%")
                 )
             )
         if dto.email:
-            query = query.where(Member.email.ilike(f"%{dto.email}%"))
+            query = query.where(MemberModel.email.ilike(f"%{dto.email}%"))
         if dto.membership_number:
-            query = query.where(Member.membership_number == dto.membership_number)
+            query = query.where(MemberModel.membership_number == dto.membership_number)
         if dto.status:
-            query = query.where(Member.status == dto.status)
+            query = query.where(MemberModel.status == dto.status)
 
         # Count total
         count_query = select(func.count()).select_from(query.subquery())
         total = await self.session.scalar(count_query)
 
         # Apply sorting
-        query = query.order_by(Member.last_name, Member.first_name)
+        query = query.order_by(MemberModel.last_name, MemberModel.first_name)
 
         # Apply pagination
-        query = query.offset(dto.skip).limit(dto.max_result_count)
+        query = query.offset(dto.skip).limit(dto.limit)
 
         result = await self.session.execute(query)
         members = result.scalars().all()
@@ -312,12 +301,12 @@ class MemberService(ApplicationService):
             total_count=total or 0,
             items=[self._map_to_member_dto(member) for member in members],
             skip=dto.skip,
-            max_result_count=dto.max_result_count
+            max_result_count=dto.limit
         )
 
     async def suspend_member(self, id: str, reason: str) -> None:
         """Suspend a member"""
-        member = await self.session.get(Member, id)
+        member = await self.session.get(MemberModel, id)
         if not member:
             raise BusinessException("MEMBER_NOT_FOUND", f"Member with ID {id} not found")
 
@@ -326,7 +315,7 @@ class MemberService(ApplicationService):
 
     async def activate_member(self, id: str) -> None:
         """Activate a member"""
-        member = await self.session.get(Member, id)
+        member = await self.session.get(MemberModel, id)
         if not member:
             raise BusinessException("MEMBER_NOT_FOUND", f"Member with ID {id} not found")
 
@@ -335,7 +324,7 @@ class MemberService(ApplicationService):
 
     async def pay_fine(self, dto: PayFineDto) -> None:
         """Record fine payment"""
-        member = await self.session.get(Member, dto.member_id)
+        member = await self.session.get(MemberModel, dto.member_id)
         if not member:
             raise BusinessException("MEMBER_NOT_FOUND", f"Member with ID {dto.member_id} not found")
 
@@ -344,7 +333,7 @@ class MemberService(ApplicationService):
 
         await self.session.commit()
 
-    def _map_to_member_dto(self, member: Member) -> MemberDto:
+    def _map_to_member_dto(self, member: MemberModel) -> MemberDto:
         """Map member entity to DTO"""
         return MemberDto(
             id=member.id,
@@ -356,19 +345,19 @@ class MemberService(ApplicationService):
             membership_date=member.membership_date,
             expiry_date=member.expiry_date,
             status=member.status,
-            address=member.address,
-            city=member.city,
-            postal_code=member.postal_code,
-            country=member.country,
+            address=member.address or "",
+            city=member.city or "",
+            postal_code=member.postal_code or "",
+            country=member.country or "",
             date_of_birth=member.date_of_birth,
             max_books_allowed=member.max_books_allowed,
             current_borrowed_count=member.current_borrowed_count,
             total_fines=member.total_fines,
             outstanding_fines=member.outstanding_fines,
-            creation_time=member.creation_time,
-            creator_id=member.creator_id,
-            last_modification_time=member.last_modification_time,
-            last_modifier_id=member.last_modifier_id
+            created_at=member.creation_time or datetime.utcnow(),
+            created_by=member.creator_id,
+            updated_at=member.last_modification_time,
+            updated_by=member.last_modifier_id
         )
 
 
@@ -381,11 +370,11 @@ class CirculationService(ApplicationService):
     async def checkout_book(self, dto: CheckoutDto) -> LoanDto:
         """Check out a book to a member"""
         # Get book and member
-        book = await self.session.get(Book, dto.book_id)
+        book = await self.session.get(BookModel, dto.book_id)
         if not book:
             raise BusinessException("BOOK_NOT_FOUND", f"Book with ID {dto.book_id} not found")
 
-        member = await self.session.get(Member, dto.member_id)
+        member = await self.session.get(MemberModel, dto.member_id)
         if not member:
             raise BusinessException("MEMBER_NOT_FOUND", f"Member with ID {dto.member_id} not found")
 
@@ -398,7 +387,7 @@ class CirculationService(ApplicationService):
             raise BusinessException("BOOK_NOT_AVAILABLE", "Book is not available for checkout")
 
         # Create loan
-        loan = Loan(
+        loan = LoanModel(
             book_id=dto.book_id,
             member_id=dto.member_id,
             loan_date=date.today(),
@@ -428,7 +417,7 @@ class CirculationService(ApplicationService):
 
     async def return_book(self, loan_id: str, dto: ReturnLoanDto) -> LoanDto:
         """Return a loaned book"""
-        loan = await self.session.get(Loan, loan_id)
+        loan = await self.session.get(LoanModel, loan_id)
         if not loan:
             raise BusinessException("LOAN_NOT_FOUND", f"Loan with ID {loan_id} not found")
 
@@ -436,8 +425,8 @@ class CirculationService(ApplicationService):
             raise BusinessException("ALREADY_RETURNED", "This loan has already been returned")
 
         # Get book and member
-        book = await self.session.get(Book, loan.book_id)
-        member = await self.session.get(Member, loan.member_id)
+        book = await self.session.get(BookModel, loan.book_id)
+        member = await self.session.get(MemberModel, loan.member_id)
 
         # Process return
         loan.return_loan(dto.return_date)
@@ -450,12 +439,12 @@ class CirculationService(ApplicationService):
 
         # Check for reservations
         reservation = await self.session.scalar(
-            select(Reservation).where(
+            select(ReservationModel).where(
                 and_(
-                    Reservation.book_id == loan.book_id,
-                    Reservation.status == ReservationStatus.PENDING
+                    ReservationModel.book_id == loan.book_id,
+                    ReservationModel.status == ReservationStatus.PENDING
                 )
-            ).order_by(Reservation.reservation_date)
+            ).order_by(ReservationModel.reservation_date)
         )
 
         if reservation:
@@ -468,7 +457,7 @@ class CirculationService(ApplicationService):
 
     async def renew_loan(self, loan_id: str, dto: RenewLoanDto) -> LoanDto:
         """Renew a loan"""
-        loan = await self.session.get(Loan, loan_id)
+        loan = await self.session.get(LoanModel, loan_id)
         if not loan:
             raise BusinessException("LOAN_NOT_FOUND", f"Loan with ID {loan_id} not found")
 
@@ -483,12 +472,12 @@ class CirculationService(ApplicationService):
     async def create_reservation(self, dto: CreateReservationDto) -> ReservationDto:
         """Create a book reservation"""
         # Check if book exists
-        book = await self.session.get(Book, dto.book_id)
+        book = await self.session.get(BookModel, dto.book_id)
         if not book:
             raise BusinessException("BOOK_NOT_FOUND", f"Book with ID {dto.book_id} not found")
 
         # Check if member exists
-        member = await self.session.get(Member, dto.member_id)
+        member = await self.session.get(MemberModel, dto.member_id)
         if not member:
             raise BusinessException("MEMBER_NOT_FOUND", f"Member with ID {dto.member_id} not found")
 
@@ -498,18 +487,18 @@ class CirculationService(ApplicationService):
 
         # Check for existing reservation
         existing = await self.session.scalar(
-            select(Reservation).where(
+            select(ReservationModel).where(
                 and_(
-                    Reservation.member_id == dto.member_id,
-                    Reservation.book_id == dto.book_id,
-                    Reservation.status.in_([ReservationStatus.PENDING, ReservationStatus.READY])
+                    ReservationModel.member_id == dto.member_id,
+                    ReservationModel.book_id == dto.book_id,
+                    ReservationModel.status.in_([ReservationStatus.PENDING, ReservationStatus.READY])
                 )
             )
         )
         if existing:
             raise BusinessException("DUPLICATE_RESERVATION", "Member already has a reservation for this book")
 
-        reservation = Reservation(
+        reservation = ReservationModel(
             book_id=dto.book_id,
             member_id=dto.member_id,
             reservation_date=date.today()
@@ -521,10 +510,10 @@ class CirculationService(ApplicationService):
 
         return await self._map_to_reservation_dto(reservation)
 
-    async def _map_to_loan_dto(self, loan: Loan) -> LoanDto:
+    async def _map_to_loan_dto(self, loan: LoanModel) -> LoanDto:
         """Map loan entity to DTO with related data"""
-        book = await self.session.get(Book, loan.book_id)
-        member = await self.session.get(Member, loan.member_id)
+        book = await self.session.get(BookModel, loan.book_id)
+        member = await self.session.get(MemberModel, loan.member_id)
 
         return LoanDto(
             id=loan.id,
@@ -540,16 +529,16 @@ class CirculationService(ApplicationService):
             fine_paid=loan.fine_paid,
             book=BookService(self.session)._map_to_book_dto(book) if book else None,
             member=MemberService(self.session)._map_to_member_dto(member) if member else None,
-            creation_time=loan.creation_time,
-            creator_id=loan.creator_id,
-            last_modification_time=loan.last_modification_time,
-            last_modifier_id=loan.last_modifier_id
+            created_at=loan.creation_time or datetime.utcnow(),
+            created_by=loan.creator_id,
+            updated_at=loan.last_modification_time,
+            updated_by=loan.last_modifier_id
         )
 
-    async def _map_to_reservation_dto(self, reservation: Reservation) -> ReservationDto:
+    async def _map_to_reservation_dto(self, reservation: ReservationModel) -> ReservationDto:
         """Map reservation entity to DTO with related data"""
-        book = await self.session.get(Book, reservation.book_id)
-        member = await self.session.get(Member, reservation.member_id)
+        book = await self.session.get(BookModel, reservation.book_id)
+        member = await self.session.get(MemberModel, reservation.member_id)
 
         return ReservationDto(
             id=reservation.id,
@@ -562,8 +551,8 @@ class CirculationService(ApplicationService):
             pickup_date=reservation.pickup_date,
             book=BookService(self.session)._map_to_book_dto(book) if book else None,
             member=MemberService(self.session)._map_to_member_dto(member) if member else None,
-            creation_time=reservation.creation_time,
-            creator_id=reservation.creator_id,
-            last_modification_time=reservation.last_modification_time,
-            last_modifier_id=reservation.last_modifier_id
+            created_at=reservation.creation_time or datetime.utcnow(),
+            created_by=reservation.creator_id,
+            updated_at=reservation.last_modification_time,
+            updated_by=reservation.last_modifier_id
         )

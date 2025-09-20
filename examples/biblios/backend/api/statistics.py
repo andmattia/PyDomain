@@ -4,9 +4,10 @@ from sqlalchemy import select, func, and_
 from datetime import date, timedelta
 from decimal import Decimal
 
-from domain.entities import Book, Member, Loan, Reservation, BookStatus, LoanStatus, ReservationStatus
+from infrastructure.database import BookModel, MemberModel, LoanModel, ReservationModel
+from domain.entities import BookStatus, LoanStatus, ReservationStatus
 from application.dtos import LibraryStatisticsDto, MemberStatisticsDto
-from main import get_session
+from database import get_session
 
 router = APIRouter()
 
@@ -17,66 +18,66 @@ async def get_library_statistics(session: AsyncSession = Depends(get_session)):
 
     # Total books
     total_books = await session.scalar(
-        select(func.count()).select_from(Book).where(Book.is_deleted == False)
+        select(func.count()).select_from(BookModel).where(BookModel.is_deleted == False)
     )
 
     # Total members
     total_members = await session.scalar(
-        select(func.count()).select_from(Member).where(Member.is_deleted == False)
+        select(func.count()).select_from(MemberModel).where(MemberModel.is_deleted == False)
     )
 
     # Active loans
     active_loans = await session.scalar(
-        select(func.count()).select_from(Loan).where(Loan.status == LoanStatus.ACTIVE)
+        select(func.count()).select_from(LoanModel).where(LoanModel.status == LoanStatus.ACTIVE)
     )
 
     # Overdue loans
     overdue_loans = await session.scalar(
-        select(func.count()).select_from(Loan).where(
+        select(func.count()).select_from(LoanModel).where(
             and_(
-                Loan.status == LoanStatus.ACTIVE,
-                Loan.due_date < date.today()
+                LoanModel.status == LoanStatus.ACTIVE,
+                LoanModel.due_date < date.today()
             )
         )
     )
 
     # Pending reservations
     pending_reservations = await session.scalar(
-        select(func.count()).select_from(Reservation).where(
-            Reservation.status == ReservationStatus.PENDING
+        select(func.count()).select_from(ReservationModel).where(
+            ReservationModel.status == ReservationStatus.PENDING
         )
     )
 
     # Total fines collected
     total_fines = await session.scalar(
-        select(func.sum(Member.total_fines)).select_from(Member)
+        select(func.sum(MemberModel.total_fines)).select_from(MemberModel)
     ) or Decimal("0.00")
 
     # Outstanding fines
     outstanding_fines = await session.scalar(
-        select(func.sum(Member.outstanding_fines)).select_from(Member)
+        select(func.sum(MemberModel.outstanding_fines)).select_from(MemberModel)
     ) or Decimal("0.00")
 
     # Books by category
     category_result = await session.execute(
-        select(Book.category, func.count()).select_from(Book)
-        .where(Book.is_deleted == False)
-        .group_by(Book.category)
+        select(BookModel.category, func.count()).select_from(BookModel)
+        .where(BookModel.is_deleted == False)
+        .group_by(BookModel.category)
     )
     books_by_category = {row[0]: row[1] for row in category_result if row[0]}
 
     # Popular books (most loaned in last 30 days)
     popular_books_query = await session.execute(
         select(
-            Book.title,
-            Book.author,
-            func.count(Loan.id).label('loan_count')
+            BookModel.title,
+            BookModel.author,
+            func.count(LoanModel.id).label('loan_count')
         )
-        .select_from(Loan)
-        .join(Book, Loan.book_id == Book.id)
-        .where(Loan.loan_date >= date.today() - timedelta(days=30))
-        .group_by(Book.id, Book.title, Book.author)
-        .order_by(func.count(Loan.id).desc())
+        .select_from(LoanModel)
+        .join(BookModel, LoanModel.book_id == BookModel.id)
+        .where(LoanModel.loan_date >= date.today() - timedelta(days=30))
+        .group_by(BookModel.id, BookModel.title, BookModel.author)
+        .order_by(func.count(LoanModel.id).desc())
         .limit(5)
     )
     popular_books = [
@@ -87,16 +88,16 @@ async def get_library_statistics(session: AsyncSession = Depends(get_session)):
     # Top borrowers
     top_borrowers_query = await session.execute(
         select(
-            Member.first_name,
-            Member.last_name,
-            Member.email,
-            func.count(Loan.id).label('loan_count')
+            MemberModel.first_name,
+            MemberModel.last_name,
+            MemberModel.email,
+            func.count(LoanModel.id).label('loan_count')
         )
-        .select_from(Loan)
-        .join(Member, Loan.member_id == Member.id)
-        .where(Loan.loan_date >= date.today() - timedelta(days=30))
-        .group_by(Member.id, Member.first_name, Member.last_name, Member.email)
-        .order_by(func.count(Loan.id).desc())
+        .select_from(LoanModel)
+        .join(MemberModel, LoanModel.member_id == MemberModel.id)
+        .where(LoanModel.loan_date >= date.today() - timedelta(days=30))
+        .group_by(MemberModel.id, MemberModel.first_name, MemberModel.last_name, MemberModel.email)
+        .order_by(func.count(LoanModel.id).desc())
         .limit(5)
     )
     top_borrowers = [
@@ -130,54 +131,54 @@ async def get_member_statistics(
     """Get statistics for a specific member"""
 
     # Get member
-    member = await session.get(Member, member_id)
+    member = await session.get(MemberModel, member_id)
     if not member:
         from fastapi import HTTPException
         raise HTTPException(status_code=404, detail="Member not found")
 
     # Total books borrowed (all time)
     total_books_borrowed = await session.scalar(
-        select(func.count()).select_from(Loan).where(Loan.member_id == member_id)
+        select(func.count()).select_from(LoanModel).where(LoanModel.member_id == member_id)
     ) or 0
 
     # Current loans
     current_loans = await session.scalar(
-        select(func.count()).select_from(Loan).where(
+        select(func.count()).select_from(LoanModel).where(
             and_(
-                Loan.member_id == member_id,
-                Loan.status == LoanStatus.ACTIVE
+                LoanModel.member_id == member_id,
+                LoanModel.status == LoanStatus.ACTIVE
             )
         )
     ) or 0
 
     # Overdue loans
     overdue_loans = await session.scalar(
-        select(func.count()).select_from(Loan).where(
+        select(func.count()).select_from(LoanModel).where(
             and_(
-                Loan.member_id == member_id,
-                Loan.status == LoanStatus.ACTIVE,
-                Loan.due_date < date.today()
+                LoanModel.member_id == member_id,
+                LoanModel.status == LoanStatus.ACTIVE,
+                LoanModel.due_date < date.today()
             )
         )
     ) or 0
 
     # Reservation count
     reservation_count = await session.scalar(
-        select(func.count()).select_from(Reservation).where(
+        select(func.count()).select_from(ReservationModel).where(
             and_(
-                Reservation.member_id == member_id,
-                Reservation.status.in_([ReservationStatus.PENDING, ReservationStatus.READY])
+                ReservationModel.member_id == member_id,
+                ReservationModel.status.in_([ReservationStatus.PENDING, ReservationStatus.READY])
             )
         )
     ) or 0
 
     # Favorite categories (based on borrowing history)
     category_result = await session.execute(
-        select(Book.category, func.count())
-        .select_from(Loan)
-        .join(Book, Loan.book_id == Book.id)
-        .where(Loan.member_id == member_id)
-        .group_by(Book.category)
+        select(BookModel.category, func.count())
+        .select_from(LoanModel)
+        .join(BookModel, LoanModel.book_id == BookModel.id)
+        .where(LoanModel.member_id == member_id)
+        .group_by(BookModel.category)
         .order_by(func.count().desc())
         .limit(5)
     )
@@ -187,9 +188,9 @@ async def get_member_statistics(
     from application.services import CirculationService
 
     loans_query = await session.execute(
-        select(Loan)
-        .where(Loan.member_id == member_id)
-        .order_by(Loan.loan_date.desc())
+        select(LoanModel)
+        .where(LoanModel.member_id == member_id)
+        .order_by(LoanModel.loan_date.desc())
         .limit(10)
     )
     loans = loans_query.scalars().all()
@@ -221,31 +222,31 @@ async def get_dashboard_data(session: AsyncSession = Depends(get_session)):
 
     # Books checked out today
     books_out_today = await session.scalar(
-        select(func.count()).select_from(Loan).where(
-            Loan.loan_date == today
+        select(func.count()).select_from(LoanModel).where(
+            LoanModel.loan_date == today
         )
     ) or 0
 
     # Books returned today
     books_returned_today = await session.scalar(
-        select(func.count()).select_from(Loan).where(
-            Loan.return_date == today
+        select(func.count()).select_from(LoanModel).where(
+            LoanModel.return_date == today
         )
     ) or 0
 
     # New members today
     new_members_today = await session.scalar(
-        select(func.count()).select_from(Member).where(
-            func.date(Member.creation_time) == today
+        select(func.count()).select_from(MemberModel).where(
+            func.date(MemberModel.creation_time) == today
         )
     ) or 0
 
     # Books due today
     books_due_today = await session.scalar(
-        select(func.count()).select_from(Loan).where(
+        select(func.count()).select_from(LoanModel).where(
             and_(
-                Loan.status == LoanStatus.ACTIVE,
-                Loan.due_date == today
+                LoanModel.status == LoanStatus.ACTIVE,
+                LoanModel.due_date == today
             )
         )
     ) or 0
@@ -255,8 +256,8 @@ async def get_dashboard_data(session: AsyncSession = Depends(get_session)):
     for i in range(7):
         day = today - timedelta(days=i)
         count = await session.scalar(
-            select(func.count()).select_from(Loan).where(
-                Loan.loan_date == day
+            select(func.count()).select_from(LoanModel).where(
+                LoanModel.loan_date == day
             )
         ) or 0
         weekly_loans.append({

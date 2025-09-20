@@ -14,9 +14,8 @@ fastapi = "^0.104.0"
 uvicorn = "^0.24.0"
 sqlalchemy = "^2.0.0"
 alembic = "^1.12.0"
-# Validation - Python version specific to avoid Rust compilation issues
-pydantic = {version = "^2.5.0", markers = "python_version < '3.13'"}
-pydantic313 = {version = "^2.8.0", markers = "python_version >= '3.13'"}
+# Validation
+pydantic = "^2.5.0"
 pydantic-settings = "^2.1.0"
 python-jose = {extras = ["cryptography"], version = "^3.3.0"}
 passlib = {extras = ["bcrypt"], version = "^1.7.4"}
@@ -29,8 +28,7 @@ httpx = "^0.25.0"
 dependency-injector = "^4.43.0"
 pymongo = "^4.6.0"
 # PostgreSQL - Python version specific for C API compatibility
-asyncpg = {version = "^0.29.0", markers = "python_version < '3.13'"}
-asyncpg313 = {version = "^0.30.0", markers = "python_version >= '3.13'"}
+asyncpg = "^0.29.0"
 aiomysql = "^0.2.0"
 aioredis = "^2.0.0"
 boto3 = "^1.34.0"

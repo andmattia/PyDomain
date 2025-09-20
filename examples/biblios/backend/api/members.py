@@ -6,9 +6,9 @@ from application.services import MemberService
 from application.dtos import (
     MemberDto, CreateMemberDto, UpdateMemberDto, MemberSearchDto, PayFineDto
 )
-from pydomain.ddd.application import PagedResultDto
+from application.services import PagedResultDto
 
-from main import get_session
+from database import get_session
 
 router = APIRouter()
 

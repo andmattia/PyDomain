@@ -8,9 +8,11 @@ from application.dtos import (
     ReservationDto, CreateReservationDto, ReservationSearchDto,
     CheckoutDto, BatchCheckoutDto
 )
-from pydomain.ddd.application import PagedResultDto
+from application.services import PagedResultDto
+from infrastructure.database import BookModel, LoanModel, ReservationModel
+from domain.entities import LoanStatus, ReservationStatus
 
-from main import get_session
+from database import get_session
 
 router = APIRouter()
 
@@ -75,9 +77,7 @@ async def get_loan(
     session: AsyncSession = Depends(get_session)
 ):
     """Get loan by ID"""
-    from domain.entities import Loan
-
-    loan = await session.get(Loan, loan_id)
+    loan = await session.get(LoanModel, loan_id)
     if not loan:
         raise HTTPException(status_code=404, detail="Loan not found")
 
@@ -92,23 +92,22 @@ async def search_loans(
 ):
     """Search loans with filters"""
     from sqlalchemy import select, func, and_
-    from domain.entities import Loan, LoanStatus
     from datetime import date
 
-    query = select(Loan)
+    query = select(LoanModel)
 
     # Apply filters
     filters = []
     if dto.member_id:
-        filters.append(Loan.member_id == dto.member_id)
+        filters.append(LoanModel.member_id == dto.member_id)
     if dto.book_id:
-        filters.append(Loan.book_id == dto.book_id)
+        filters.append(LoanModel.book_id == dto.book_id)
     if dto.status:
-        filters.append(Loan.status == dto.status)
+        filters.append(LoanModel.status == dto.status)
     if dto.overdue_only:
         filters.append(and_(
-            Loan.status == LoanStatus.ACTIVE,
-            Loan.due_date < date.today()
+            LoanModel.status == LoanStatus.ACTIVE,
+            LoanModel.due_date < date.today()
         ))
 
     if filters:
@@ -119,8 +118,8 @@ async def search_loans(
     total = await session.scalar(count_query)
 
     # Apply sorting and pagination
-    query = query.order_by(Loan.loan_date.desc())
-    query = query.offset(dto.skip).limit(dto.max_result_count)
+    query = query.order_by(LoanModel.loan_date.desc())
+    query = query.offset(dto.skip).limit(dto.limit)
 
     result = await session.execute(query)
     loans = result.scalars().all()
@@ -132,7 +131,7 @@ async def search_loans(
         total_count=total or 0,
         items=items,
         skip=dto.skip,
-        max_result_count=dto.max_result_count
+        max_result_count=dto.limit
     )
 
 
@@ -155,9 +154,7 @@ async def cancel_reservation(
     session: AsyncSession = Depends(get_session)
 ):
     """Cancel a reservation"""
-    from domain.entities import Reservation
-
-    reservation = await session.get(Reservation, reservation_id)
+    reservation = await session.get(ReservationModel, reservation_id)
     if not reservation:
         raise HTTPException(status_code=404, detail="Reservation not found")
 
@@ -171,9 +168,7 @@ async def fulfill_reservation(
     session: AsyncSession = Depends(get_session)
 ):
     """Fulfill a reservation"""
-    from domain.entities import Reservation
-
-    reservation = await session.get(Reservation, reservation_id)
+    reservation = await session.get(ReservationModel, reservation_id)
     if not reservation:
         raise HTTPException(status_code=404, detail="Reservation not found")
 
@@ -201,26 +196,27 @@ async def check_book_availability(
     session: AsyncSession = Depends(get_session)
 ):
     """Check book availability"""
-    from domain.entities import Book, Loan, Reservation, LoanStatus, ReservationStatus
+    from domain.entities import LoanStatus, ReservationStatus
+    from infrastructure.database import BookModel, LoanModel, ReservationModel
     from sqlalchemy import select, func, and_
 
-    book = await session.get(Book, book_id)
+    book = await session.get(BookModel, book_id)
     if not book:
         raise HTTPException(status_code=404, detail="Book not found")
 
     # Count active loans
     active_loans = await session.scalar(
-        select(func.count()).select_from(Loan).where(
-            and_(Loan.book_id == book_id, Loan.status == LoanStatus.ACTIVE)
+        select(func.count()).select_from(LoanModel).where(
+            and_(LoanModel.book_id == book_id, LoanModel.status == LoanStatus.ACTIVE)
         )
     )
 
     # Count pending reservations
     pending_reservations = await session.scalar(
-        select(func.count()).select_from(Reservation).where(
+        select(func.count()).select_from(ReservationModel).where(
             and_(
-                Reservation.book_id == book_id,
-                Reservation.status.in_([ReservationStatus.PENDING, ReservationStatus.READY])
+                ReservationModel.book_id == book_id,
+                ReservationModel.status.in_([ReservationStatus.PENDING, ReservationStatus.READY])
             )
         )
     )

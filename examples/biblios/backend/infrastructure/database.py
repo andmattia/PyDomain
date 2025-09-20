@@ -45,6 +45,22 @@ class BookModel(Base):
     loans = relationship("LoanModel", back_populates="book")
     reservations = relationship("ReservationModel", back_populates="book")
 
+    def check_out(self) -> bool:
+        """Check out a book (decrease available copies)"""
+        if self.available_copies > 0 and self.status == BookStatus.AVAILABLE:
+            self.available_copies -= 1
+            if self.available_copies == 0:
+                self.status = BookStatus.CHECKED_OUT
+            return True
+        return False
+
+    def return_book(self) -> None:
+        """Return a book (increase available copies)"""
+        if self.available_copies < self.total_copies:
+            self.available_copies += 1
+            if self.status == BookStatus.CHECKED_OUT and self.available_copies > 0:
+                self.status = BookStatus.AVAILABLE
+
     __table_args__ = (
         Index('ix_books_title_author', 'title', 'author'),
         Index('ix_books_category_status', 'category', 'status'),
@@ -85,6 +101,23 @@ class MemberModel(Base):
     # Relationships
     loans = relationship("LoanModel", back_populates="member")
     reservations = relationship("ReservationModel", back_populates="member")
+
+    def can_borrow_books(self) -> bool:
+        """Check if member can borrow books"""
+        return (
+            self.status == MemberStatus.ACTIVE and
+            self.current_borrowed_count < self.max_books_allowed and
+            self.outstanding_fines == 0
+        )
+
+    def borrow_book(self) -> None:
+        """Increment the current borrowed count"""
+        self.current_borrowed_count += 1
+
+    def return_book(self) -> None:
+        """Decrement the current borrowed count"""
+        if self.current_borrowed_count > 0:
+            self.current_borrowed_count -= 1
 
     __table_args__ = (
         Index('ix_members_name', 'first_name', 'last_name'),
