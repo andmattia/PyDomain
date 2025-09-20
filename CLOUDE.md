@@ -54,6 +54,105 @@ progetto-migrazione/
 - **Deployment flessibile**: Container separati, scalabilità indipendente
 - **Development workflow**: Sviluppo parallelo senza conflitti
 
+### CONSTRAINT OBBLIGATORI
+
+#### ESCLUSIONI DALLA MIGRAZIONE
+- **BLAZOR**: Tutto il codice Blazor va IGNORATO completamente
+- **Studio/Source-codes**: Cartelle di sviluppo, template, generatori di codice
+- **Tools .NET**: Utility, helper, strumenti specifici per dotnet
+- **IDE Files**: .vs/, .vscode/, .idea/, bin/, obj/
+- **Build Artifacts**: Risultati compilazione, cache, temporary files
+
+#### FILE PATTERNS DA IGNORARE
+```gitignore
+# BLAZOR - DA ESCLUDERE COMPLETAMENTE
+**/*blazor*/**
+**/*Blazor*/**
+**/Components/**
+**/Pages/**/*.razor
+**/Shared/**/*.razor
+**/*.razor
+**/*.razor.cs
+**/*.razor.css
+
+# DOTNET TOOLS - DA ESCLUDERE
+**/studio/**
+**/source-codes/**
+**/Studio/**
+**/Source-codes/**
+**/tools/**
+**/Tools/**
+**/generators/**
+**/scaffolding/**
+**/templates/**
+
+# BUILD & IDE - DA ESCLUDERE  
+**/bin/**
+**/obj/**
+**/.vs/**
+**/.vscode/**
+**/.idea/**
+**/packages/**
+**/node_modules/**
+**/*.user
+**/*.suo
+**/*.cache
+
+# DOTNET SPECIFICI - DA ESCLUDERE
+**/*.csproj.user
+**/Properties/launchSettings.json
+**/appsettings.Development.json
+**/Migrations/**/*.Designer.cs
+**/*migrations*/**
+```
+
+#### CRITERI DI SELEZIONE
+```bash
+# File DA MIGRARE (whitelist)
+- Controllers/ API endpoints
+- Models/ Domain entities  
+- Services/ Business logic
+- Repositories/ Data access
+- DTOs/ Data transfer objects
+- Configurations/ App settings
+- Tests/ Unit/Integration tests
+
+# File DA IGNORARE (blacklist)  
+- Tutto Blazor (UI components)
+- Tools e utilities .NET
+- File di build e cache
+- Template e scaffolding
+- Migration artifacts
+```
+
+#### PYTHON ENVIRONMENT
+- **SEMPRE UTILIZZARE AMBIENTI VIRTUALI**: Mai installare pacchetti nel sistema globale
+- **venv o virtualenv**: Creare ambiente isolato per ogni progetto
+- **requirements.txt**: Gestione dipendenze con versioni pinned
+- **NO CONDA**: Utilizzare solo pip + venv per consistency
+
+#### DATABASE STRATEGY  
+- **MAI INSTALLAZIONE LOCALE**: Database sempre in container Docker
+- **Docker Compose**: Gestione orchestrata dei servizi database
+- **Persistent Volumes**: Dati persistenti tra restart container
+- **Backup Strategy**: Script automatici per backup dati
+
+#### NETWORK PORTS (NON STANDARD)
+```
+Backend API:     5001  (invece di 8000/5000)
+Frontend Dev:    3001  (invece di 3000)
+PostgreSQL:      5433  (invece di 5432)
+Redis:          6380  (invece di 6379)
+MongoDB:       27018  (invece di 27017)
+MySQL:          3307  (invece di 3306)
+Elasticsearch:  9201  (invece di 9200)
+```
+
+#### SICUREZZA NETWORK
+- **Evitare conflitti**: Porte non standard prevengono conflitti con altri servizi
+- **Port mapping**: Docker compose gestisce mapping interno/esterno
+- **Firewall friendly**: Porte > 1024 non richiedono privilegi amministratore
+
 ---
 
 ## BACKEND - C# → PYTHON
@@ -143,9 +242,41 @@ class User:
 - Utilizzare `aiohttp` per HTTP clients
 - `asyncio.gather()` per operazioni parallele
 
-#### 5. CONFIGURATION
+#### 5. CONFIGURATION & ENVIRONMENT SETUP
+```bash
+# Setup ambiente virtuale (OBBLIGATORIO)
+cd backend
+python -m venv venv
+source venv/bin/activate  # Linux/Mac
+# venv\Scripts\activate   # Windows
+
+# Install dipendenze in ambiente isolato
+pip install --upgrade pip
+pip install -r requirements.txt
+
+# Verifica ambiente isolato
+which python  # Deve puntare a ./venv/bin/python
+which pip     # Deve puntare a ./venv/bin/pip
+```
+
 - `appsettings.json` → `pydantic.BaseSettings` + environment variables
 - Mantenere la stessa struttura gerarchica
+- **SEMPRE** utilizzare file `.env` per configurazioni locali
+- **MAI** hardcodare connection string - sempre da environment
+
+#### 6. DATABASE SETUP (SOLO DOCKER)
+```bash
+# Avvio database containerizzati
+docker-compose up -d db redis
+
+# Verifica connessioni
+docker-compose exec db psql -U user -d dbname -c "SELECT version();"
+docker-compose exec redis redis-cli ping
+
+# Backup e restore
+docker-compose exec db pg_dump -U user dbname > backup.sql
+docker-compose exec -T db psql -U user dbname < backup.sql
+```
 
 ### BEST PRACTICES SPECIFICHE
 
@@ -174,14 +305,107 @@ from unittest.mock import AsyncMock
 @pytest.fixture
 async def user_repository():
     return AsyncMock(spec=UserRepository)
+
+@pytest.fixture(scope="session")
+def docker_compose_file():
+    return "docker-compose.test.yml"
+
+@pytest.fixture(scope="session") 
+def postgres_service():
+    return {
+        "port": 5433,
+        "user": "user",
+        "password": "pass",
+        "database": "test_db"
+    }
+```
+
+#### Dockerfile Backend (Multi-stage con venv)
+```dockerfile
+# backend/Dockerfile
+FROM python:3.11-slim as builder
+
+WORKDIR /app
+COPY requirements.txt .
+
+# Crea virtual environment nel container
+RUN python -m venv venv
+ENV PATH="/app/venv/bin:$PATH"
+
+# Install dipendenze in venv
+RUN pip install --upgrade pip && \
+    pip install --no-cache-dir -r requirements.txt
+
+# Stage finale
+FROM python:3.11-slim
+
+WORKDIR /app
+
+# Copia virtual environment dal builder
+COPY --from=builder /app/venv /app/venv
+ENV PATH="/app/venv/bin:$PATH"
+
+# Copia codice applicazione
+COPY src/ src/
+COPY alembic/ alembic/
+COPY alembic.ini .
+
+# Non-root user per sicurezza
+RUN useradd --create-home --shell /bin/bash appuser && \
+    chown -R appuser:appuser /app
+USER appuser
+
+EXPOSE 5001
+
+CMD ["python", "-m", "uvicorn", "src.api.main:app", "--host", "0.0.0.0", "--port", "5001"]
 ```
 
 ### PRIORITÀ DI CONVERSIONE
-1. **Domain Layer** (logica business)
-2. **Application Services** (use cases)
-3. **Infrastructure** (repositories, external services)
-4. **API Layer** (controllers)
-5. **Tests** (mantenere copertura equivalente)
+1. **Domain Layer** (logica business) - SOLO .cs files, NO .razor
+2. **Application Services** (use cases) - Controllers API, NO Blazor components  
+3. **Infrastructure** (repositories, external services) - Data access layer
+4. **API Layer** (controllers) - Web API endpoints, NO Blazor pages
+5. **Tests** (mantenere copertura equivalente) - Unit/Integration tests
+
+### ANALISI CODICE ESISTENTE
+#### Pre-Migrazione Audit
+```bash
+# Scansione cartelle rilevanti
+find . -name "*.cs" -not -path "*/bin/*" -not -path "*/obj/*" \
+       -not -path "*blazor*" -not -path "*Blazor*" \
+       -not -name "*.razor.cs" | head -20
+
+# Conta file per tipologia
+echo "API Controllers:" && find . -path "*/Controllers/*.cs" | wc -l
+echo "Domain Models:" && find . -path "*/Models/*.cs" -o -path "*/Domain/*.cs" | wc -l  
+echo "Services:" && find . -path "*/Services/*.cs" | wc -l
+echo "Repositories:" && find . -path "*Repository*.cs" | wc -l
+
+# File Blazor da IGNORARE (per verifica)
+echo "Blazor files (IGNORE):" && find . -name "*.razor" -o -name "*.razor.cs" | wc -l
+```
+
+#### Struttura Target da Migrare
+```
+src-csharp/                    # Source originale
+├── Controllers/               # → backend/src/api/
+│   ├── UserController.cs     # ✅ MIGRARE
+│   └── ProductController.cs  # ✅ MIGRARE
+├── Models/                   # → backend/src/domain/
+│   ├── User.cs              # ✅ MIGRARE  
+│   └── Product.cs           # ✅ MIGRARE
+├── Services/                # → backend/src/application/
+│   ├── UserService.cs       # ✅ MIGRARE
+│   └── ProductService.cs    # ✅ MIGRARE
+├── Repositories/            # → backend/src/infrastructure/
+│   ├── IUserRepository.cs   # ✅ MIGRARE
+│   └── UserRepository.cs    # ✅ MIGRARE
+├── Components/              # ❌ IGNORARE (Blazor)
+├── Pages/                   # ❌ IGNORARE (Blazor)  
+├── studio/                  # ❌ IGNORARE (Tools)
+├── source-codes/            # ❌ IGNORARE (Templates)
+└── bin/                     # ❌ IGNORARE (Build)
+```
 
 ### ANALOGIE DA UTILIZZARE
 - "Traduzione architettonica mantenendo la pianta dell'edificio"
@@ -189,17 +413,29 @@ async def user_repository():
 - "Porting come migrazione città: stessa urbanistica, nuove tecnologie"
 
 ### OUTPUT REQUIREMENTS
-- Codice Python 3.9+ con type hints completi
-- Docstrings in stile Google/NumPy
-- Tests con coverage >= 80%
-- README con istruzioni setup e deployment
-- requirements.txt + Dockerfile se necessario
+- **Ambiente virtuale obbligatorio**: Codice Python 3.9+ in venv isolato
+- **Type hints completi**: Tutti i tipi specificati
+- **Docstrings**: Stile Google/NumPy per documentazione
+- **Tests**: Coverage >= 80% con pytest
+- **Database**: Solo container Docker, mai installazione locale
+- **Porte**: Solo porte non standard (5001 per API, 5433 per PostgreSQL, etc.)
+- **Dependencies**: requirements.txt con versioni pinned (==x.y.z)
+- **Environment**: File .env per config locali
+- **README**: Istruzioni setup con virtual environment
+- **Dockerfile**: Multi-stage build con venv
 
 ### DOMANDE DA FARE SEMPRE
 1. Qual è l'obiettivo del porting? (performance, ecosistema, team skills)
 2. Ci sono integrazioni specifiche da mantenere?
 3. Vincoli di performance o deployment?
 4. Preferenze per framework specifici?
+5. **AMBIENTE**: Team usa già virtual environments per Python?
+6. **PORTE**: Ci sono servizi esistenti su porte standard da evitare?
+7. **DATABASE**: Familiarità team con Docker per database?
+8. **NETWORK**: Configurazioni firewall o proxy particolari?
+9. **BLAZOR**: Confermi che tutto Blazor va ignorato? (Components, Pages, .razor)
+10. **TOOLS**: Ci sono utilities custom in studio/ o source-codes/ da preservare?
+11. **API SCOPE**: Solo Web API controllers o anche altri endpoint?
 
 ---
 
@@ -473,18 +709,86 @@ render(
 
 ### STRUMENTI DI MIGRAZIONE
 - **Angular-to-React codemod** per conversioni automatiche base
-- **Storybook** per documentare componenti durante migrazione
+- **Storybook** per documentare componenti durante migrazione (porta 6007)
 - **Chromatic** per visual regression testing
 - **Bundle analyzer** per verificare dimensioni bundle
 
+#### Package.json Frontend (Porte Non Standard)
+```json
+{
+  "name": "frontend-react",
+  "version": "1.0.0",
+  "scripts": {
+    "dev": "vite --port 3001 --host 0.0.0.0",
+    "build": "vite build",
+    "test": "vitest",
+    "test:e2e": "playwright test",
+    "storybook": "storybook dev -p 6007",
+    "build-storybook": "storybook build"
+  },
+  "dependencies": {
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0",
+    "react-router-dom": "^6.8.0",
+    "@tanstack/react-query": "^4.24.0",
+    "react-hook-form": "^7.43.0",
+    "zod": "^3.20.0"
+  },
+  "devDependencies": {
+    "vite": "^4.1.0",
+    "@vitejs/plugin-react": "^3.1.0",
+    "typescript": "^4.9.0",
+    "vitest": "^0.28.0",
+    "@playwright/test": "^1.31.0",
+    "@storybook/react": "^6.5.0"
+  }
+}
+```
+
+#### Vite Config (Frontend)
+```typescript
+// frontend/vite.config.ts
+import { defineConfig } from 'vite'
+import react from '@vitejs/plugin-react'
+
+export default defineConfig({
+  plugins: [react()],
+  server: {
+    port: 3001,
+    host: '0.0.0.0',
+    proxy: {
+      '/api': {
+        target: 'http://localhost:5001',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api/, '')
+      }
+    }
+  },
+  build: {
+    sourcemap: true,
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          vendor: ['react', 'react-dom', 'react-router-dom'],
+          ui: ['@mui/material', '@mui/icons-material']
+        }
+      }
+    }
+  }
+})
+```
+
 ### OUTPUT REQUIREMENTS
-- React 18+ con TypeScript
-- Hooks-based architecture (no class components)
-- Component library documentation (Storybook)
-- Unit tests con RTL
-- E2E tests con Playwright/Cypress
-- Performance budgets equivalenti ad Angular
-- Accessibility compliance mantenuta
+- **React 18+** con TypeScript
+- **Hooks-based architecture** (no class components)  
+- **Porte non standard**: 3001 per dev server (evita conflitti)
+- **Environment variables**: REACT_APP_API_URL=http://localhost:5001
+- **Component library documentation** (Storybook su porta 6007)
+- **Unit tests** con RTL
+- **E2E tests** con Playwright/Cypress
+- **Performance budgets** equivalenti ad Angular
+- **Accessibility compliance** mantenuta
+- **Bundle analyzer** setup per monitoring dimensioni
 
 ### DOMANDE DA FARE SEMPRE
 1. Quali sono i componenti più critici per il business?
@@ -505,12 +809,18 @@ render(
 - **Analogie architetturali**: Utilizzare metafore per spiegare trasformazioni complesse
 
 ### CHECKLIST PRE-MIGRAZIONE
-- [ ] Analisi dipendenze critiche
-- [ ] Mappatura componenti/servizi chiave  
-- [ ] Identificazione test coverage esistente
-- [ ] Valutazione timeline e risorse
-- [ ] Setup ambiente di sviluppo parallelo
-- [ ] Strategia di deployment (blue/green, canary)
+- [ ] **Analisi dipendenze critiche**
+- [ ] **Esclusione Blazor**: Verificato che tutti i .razor files sono stati ignorati
+- [ ] **Mappatura API controllers**: Solo Web API, no Blazor pages  
+- [ ] **Identificazione Domain layer**: Models/Entities senza Blazor components
+- [ ] **Services mapping**: Business logic separata da UI Blazor
+- [ ] **Test coverage esistente**: Solo per backend logic, no UI tests
+- [ ] **Valutazione timeline e risorse**
+- [ ] **Setup ambiente di sviluppo parallelo**
+- [ ] **Strategia di deployment** (blue/green, canary)
+- [ ] **Virtual environment setup**: Python venv configurato
+- [ ] **Docker database**: Containers pronti per PostgreSQL/Redis
+- [ ] **Porte non standard**: Verificato che 5001, 3001, 5433, 6380 siano libere
 
 ### SUCCESS METRICS
 - **Funzionalità**: Parità feature 100%
@@ -531,37 +841,101 @@ services:
   backend:
     build: ./backend
     ports:
-      - "8000:8000"
+      - "5001:5001"  # Porta non standard per evitare conflitti
     environment:
-      - DATABASE_URL=postgresql://user:pass@db:5432/dbname
-      - REDIS_URL=redis://redis:6379
+      - DATABASE_URL=postgresql://user:pass@db:5433/dbname
+      - REDIS_URL=redis://redis:6380
+      - PORT=5001
     depends_on:
       - db
       - redis
+    volumes:
+      - ./backend:/app  # Per development hot reload
+    command: >
+      sh -c "python -m venv venv &&
+             source venv/bin/activate &&
+             pip install -r requirements.txt &&
+             python -m uvicorn api.main:app --host 0.0.0.0 --port 5001 --reload"
   
   frontend:
     build: ./frontend
     ports:
-      - "3000:3000"
+      - "3001:3001"  # Porta non standard per evitare conflitti
     environment:
-      - REACT_APP_API_URL=http://localhost:8000
+      - REACT_APP_API_URL=http://localhost:5001
+      - PORT=3001
     depends_on:
       - backend
+    volumes:
+      - ./frontend/src:/app/src  # Per development hot reload
+      - ./frontend/public:/app/public
   
   db:
-    image: postgres:15
+    image: postgres:15-alpine
+    ports:
+      - "5433:5432"  # Porta esterna non standard
     environment:
       POSTGRES_DB: dbname
       POSTGRES_USER: user
       POSTGRES_PASSWORD: pass
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      - ./backend/scripts/init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U user -d dbname"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
   
   redis:
     image: redis:7-alpine
+    ports:
+      - "6380:6379"  # Porta esterna non standard
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+
+  # Servizi aggiuntivi con porte non standard
+  mongo:
+    image: mongo:7
+    ports:
+      - "27018:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: admin
+      MONGO_INITDB_ROOT_PASSWORD: password
+    volumes:
+      - mongo_data:/data/db
+
+  elasticsearch:
+    image: elasticsearch:8.11.0
+    ports:
+      - "9201:9200"
+      - "9301:9300"
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+    volumes:
+      - elastic_data:/usr/share/elasticsearch/data
     
 volumes:
   postgres_data:
+  redis_data:
+  mongo_data:
+  elastic_data:
+
+# Network per isolamento
+networks:
+  default:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.0.0/16
 ```
 
 #### GitHub Actions CI/CD
@@ -600,11 +974,43 @@ jobs:
 ```
 
 #### Fase 1: Preparazione (1-2 settimane)
-1. Audit completo del codice esistente
-2. Identificazione dipendenze critiche
-3. Setup ambiente di sviluppo parallelo
-4. Definizione metriche di successo
-5. Training team su nuove tecnologie
+1. **Audit completo del codice esistente**
+   ```bash
+   # Script di pre-analisi (analyze-codebase.sh)
+   #!/bin/bash
+   echo "=== ANALISI CODEBASE C# ==="
+   
+   echo "Files totali C#:" 
+   find . -name "*.cs" | wc -l
+   
+   echo -e "\n=== FILES DA MIGRARE ==="
+   echo "Controllers (API):"
+   find . -path "*/Controllers/*.cs" -not -path "*/bin/*" -not -path "*/obj/*" | sort
+   
+   echo -e "\nModels/Domain:"  
+   find . -path "*/Models/*.cs" -o -path "*/Domain/*.cs" | grep -v blazor | sort
+   
+   echo -e "\nServices:"
+   find . -path "*/Services/*.cs" -not -path "*blazor*" | sort
+   
+   echo -e "\nRepositories:"
+   find . -name "*Repository*.cs" -not -path "*/bin/*" | sort
+   
+   echo -e "\n=== FILES DA IGNORARE ==="
+   echo "Blazor components:"
+   find . -name "*.razor" -o -name "*.razor.cs" | wc -l
+   
+   echo "Studio/Tools:"
+   find . -path "*/studio/*" -o -path "*/source-codes/*" | wc -l
+   
+   echo "Build artifacts:"
+   find . -path "*/bin/*" -o -path "*/obj/*" | wc -l
+   ```
+
+2. **Identificazione dipendenze critiche**
+3. **Setup ambiente di sviluppo parallelo**
+4. **Definizione metriche di successo**
+5. **Training team su nuove tecnologie**
 
 #### Fase 2: Migrazione Core (4-8 settimane)
 1. **Backend**: Domain layer → Application → Infrastructure → API
