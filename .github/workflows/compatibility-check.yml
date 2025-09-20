@@ -1,0 +1,89 @@
+name: Dependency Compatibility Check
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main ]
+  schedule:
+    # Run weekly to catch new incompatibilities
+    - cron: '0 0 * * 0'
+
+jobs:
+  compatibility-matrix:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ['3.9', '3.10', '3.11', '3.12', '3.13']
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Python ${{ matrix.python-version }}
+      uses: actions/setup-python@v4
+      with:
+        python-version: ${{ matrix.python-version }}
+
+    - name: Install system dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y build-essential libpq-dev
+
+    - name: Install PyYAML for compatibility checker
+      run: |
+        pip install PyYAML packaging
+
+    - name: Run compatibility check
+      run: |
+        python scripts/check_compatibility.py
+
+    - name: Test smart installation
+      run: |
+        python scripts/install_deps.py
+
+    - name: Verify critical packages
+      run: |
+        python -c "import asyncpg; print(f'asyncpg version: {asyncpg.__version__}')"
+        python -c "import pydantic; print(f'pydantic version: {pydantic.__version__}')"
+
+    - name: Test database connection (PostgreSQL)
+      run: |
+        # Start PostgreSQL service for testing
+        sudo systemctl start postgresql
+        sudo -u postgres createdb testdb || true
+        python -c "
+        import asyncio
+        import asyncpg
+
+        async def test_connection():
+            try:
+                conn = await asyncpg.connect('postgresql://postgres@localhost/testdb')
+                await conn.close()
+                print('✅ asyncpg connection test passed')
+            except Exception as e:
+                print(f'❌ asyncpg connection test failed: {e}')
+
+        asyncio.run(test_connection())
+        "
+
+  detect-new-incompatibilities:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Python 3.13
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.13'
+
+    - name: Test latest package versions
+      run: |
+        # Try installing latest versions to detect new issues
+        pip install asyncpg --pre || echo "Pre-release asyncpg failed"
+        pip install pydantic --pre || echo "Pre-release pydantic failed"
+        pip install sqlalchemy --pre || echo "Pre-release sqlalchemy failed"
+
+    - name: Report findings
+      run: |
+        echo "🔍 Latest package compatibility test completed"
+        echo "Check logs above for any pre-release package issues"

@@ -1,0 +1,70 @@
+[tool.poetry]
+name = "{{project_name}}"
+version = "0.1.0"
+description = "{{project_description}}"
+authors = ["{{author_name}} <{{author_email}}>"]
+readme = "README.md"
+packages = [
+    {include = "{{package_name}}"}
+]
+
+[tool.poetry.dependencies]
+# Python version constraint - supports 3.9 through 3.13
+python = ">=3.9,<3.14"
+
+# PyDomain Framework
+pydomain = "^0.1.0"
+
+# Web Framework
+fastapi = "^0.104.0"
+uvicorn = {extras = ["standard"], version = "^0.24.0"}
+
+# Database - Python version specific constraints
+sqlalchemy = "^2.0.0"
+alembic = "^1.12.0"
+
+# PostgreSQL driver with Python version compatibility
+asyncpg = {version = "^0.29.0", markers = "python_version < '3.13'"}
+asyncpg313 = {version = "^0.30.0", markers = "python_version >= '3.13'"}
+
+# Validation - Python version specific
+pydantic = {version = "^2.5.0", markers = "python_version < '3.13'"}
+pydantic313 = {version = "^2.8.0", markers = "python_version >= '3.13'"}
+pydantic-settings = "^2.1.0"
+
+# Authentication
+python-jose = {extras = ["cryptography"], version = "^3.3.0"}
+passlib = {extras = ["bcrypt"], version = "^1.7.4"}
+python-multipart = "^0.0.6"
+
+# Development dependencies
+[tool.poetry.group.dev.dependencies]
+pytest = "^7.4.0"
+pytest-asyncio = "^0.21.0"
+black = "^23.11.0"
+ruff = "^0.1.0"
+mypy = "^1.7.0"
+pre-commit = "^3.5.0"
+
+[build-system]
+requires = ["poetry-core"]
+build-backend = "poetry.core.masonry.api"
+
+[tool.black]
+line-length = 100
+target-version = ['py39']
+
+[tool.ruff]
+line-length = 100
+select = ["E", "F", "W", "I", "N", "UP", "B"]
+
+[tool.mypy]
+python_version = "3.9"
+disallow_untyped_defs = true
+warn_return_any = true
+warn_unused_configs = true
+
+# Custom PyDomain configuration
+[tool.pydomain]
+check_compatibility = true
+auto_install = true

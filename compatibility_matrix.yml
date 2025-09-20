@@ -1,0 +1,41 @@
+# PyDomain Framework - Python Version Compatibility Matrix
+# This file defines version constraints to prevent compatibility issues
+
+python_versions:
+  supported: ["3.9", "3.10", "3.11", "3.12", "3.13"]
+  minimum: "3.9"
+  recommended: "3.11"
+
+# Critical dependencies with Python version constraints
+dependencies:
+  asyncpg:
+    "3.9": ">=0.29.0,<0.30.0"
+    "3.10": ">=0.29.0,<0.31.0"
+    "3.11": ">=0.29.0,<0.31.0"
+    "3.12": ">=0.29.0,<0.31.0"
+    "3.13": ">=0.30.0"  # Python 3.13+ requires asyncpg 0.30.0+
+    reason: "C API changes in Python 3.13 require asyncpg 0.30.0+"
+
+  sqlalchemy:
+    all: ">=2.0.0,<3.0.0"
+
+  pydantic:
+    "3.9": ">=2.5.0,<3.0.0"
+    "3.10": ">=2.5.0,<3.0.0"
+    "3.11": ">=2.5.0,<3.0.0"
+    "3.12": ">=2.5.0,<3.0.0"
+    "3.13": ">=2.8.0"  # Better Python 3.13 support
+
+  fastapi:
+    all: ">=0.104.0,<1.0.0"
+
+  uvicorn:
+    all: ">=0.24.0,<1.0.0"
+
+# Known incompatibilities
+incompatibilities:
+  - package: "asyncpg"
+    version: "0.29.0"
+    python: "3.13"
+    issue: "C API compatibility - _PyLong_AsByteArray signature changed"
+    solution: "Use asyncpg>=0.30.0"
