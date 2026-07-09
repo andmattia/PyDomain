@@ -2,21 +2,10 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Optional, List, Dict, Any, Generic, TypeVar
 from pydantic import BaseModel, Field, EmailStr
+from pydomain.ddd.application import EntityDto, AuditedEntityDto
 
 # Type variable for generic DTOs
 T = TypeVar('T')
-
-# Base DTOs for the application
-class EntityDto(BaseModel, Generic[T]):
-    """Base class for entity DTOs."""
-    id: T = Field(..., description="Entity identifier")
-
-class AuditedEntityDto(EntityDto[T]):
-    """Base class for audited entity DTOs."""
-    created_at: datetime = Field(..., description="Creation timestamp")
-    updated_at: Optional[datetime] = Field(None, description="Last update timestamp")
-    created_by: Optional[str] = Field(None, description="Creator identifier")
-    updated_by: Optional[str] = Field(None, description="Last updater identifier")
 
 class PagedAndSortedResultRequestDto(BaseModel):
     skip: int = 0
@@ -29,21 +18,24 @@ from domain.entities import BookStatus, MemberStatus, LoanStatus, ReservationSta
 
 # Book DTOs
 class BookDto(AuditedEntityDto[str]):
-    isbn: str = Field(..., description="ISBN of the book")
-    title: str = Field(..., description="Book title")
-    author: str = Field(..., description="Book author")
-    publisher: str = Field(..., description="Publisher name")
-    publication_year: int = Field(..., description="Year of publication")
-    category: str = Field(..., description="Book category")
-    status: BookStatus = Field(BookStatus.AVAILABLE, description="Current status")
-    total_copies: int = Field(1, description="Total copies in library")
+    isbn: str = Field(..., description="ISBN")
+    title: str = Field(..., description="Title")
+    author: str = Field(..., description="Author")
+    publisher: str = Field(..., description="Publisher")
+    publication_year: int = Field(..., description="Publication year")
+    category: BookCategory = Field(..., description="Category")
+    status: BookStatus = Field(BookStatus.AVAILABLE, description="Status")
+    total_copies: int = Field(1, description="Total copies")
     available_copies: int = Field(1, description="Available copies")
-    location: str = Field("", description="Physical location in library")
-    description: str = Field("", description="Book description")
+    location: str = Field("", description="Location in library")
+    description: str = Field("", description="Description")
     cover_image_url: str = Field("", description="Cover image URL")
-    language: str = Field("English", description="Book language")
+    language: str = Field("English", description="Language")
     pages: int = Field(0, description="Number of pages")
     edition: str = Field("1st", description="Edition")
+    
+    # Override id to be required for this specific DTO
+    id: str = Field(..., description="Book identifier")
 
 
 class CreateBookDto(BaseModel):
@@ -104,6 +96,9 @@ class MemberDto(AuditedEntityDto[str]):
     current_borrowed_count: int = Field(0, description="Currently borrowed books")
     total_fines: Decimal = Field(Decimal("0.00"), description="Total fines")
     outstanding_fines: Decimal = Field(Decimal("0.00"), description="Outstanding fines")
+    
+    # Override id to be required for this specific DTO
+    id: str = Field(..., description="Member identifier")
 
 
 class CreateMemberDto(BaseModel):
@@ -149,6 +144,9 @@ class LoanDto(AuditedEntityDto[str]):
     max_renewals: int = Field(2, description="Maximum renewals allowed")
     fine_amount: Decimal = Field(Decimal("0.00"), description="Fine amount")
     fine_paid: bool = Field(False, description="Fine payment status")
+    
+    # Override id to be required for this specific DTO
+    id: str = Field(..., description="Loan identifier")
 
     # Related data
     book: Optional[BookDto] = None
@@ -185,6 +183,9 @@ class ReservationDto(AuditedEntityDto[str]):
     status: ReservationStatus = Field(ReservationStatus.PENDING, description="Status")
     notification_sent: bool = Field(False, description="Notification sent")
     pickup_date: Optional[date] = Field(None, description="Pickup date")
+    
+    # Override id to be required for this specific DTO
+    id: str = Field(..., description="Reservation identifier")
 
     # Related data
     book: Optional[BookDto] = None

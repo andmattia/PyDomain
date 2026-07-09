@@ -161,7 +161,7 @@ class BookService(ApplicationService):
         # Ensure proper default values for None fields
         cover_image_url = book.cover_image_url if book.cover_image_url is not None else ""
         edition = book.edition if book.edition is not None else "1st"
-        created_at = book.creation_time if book.creation_time is not None else datetime.utcnow()
+        creation_time = book.creation_time if book.creation_time is not None else datetime.utcnow()
         
         return BookDto(
             id=book.id,
@@ -180,10 +180,10 @@ class BookService(ApplicationService):
             language=book.language or "English",
             pages=book.pages or 0,
             edition=edition,
-            created_at=created_at,
-            created_by=book.creator_id,
-            updated_at=book.last_modification_time,
-            updated_by=book.last_modifier_id
+            creation_time=creation_time,
+            creator_id=book.creator_id,
+            last_modification_time=book.last_modification_time,
+            last_modifier_id=book.last_modifier_id
         )
 
 
@@ -354,10 +354,10 @@ class MemberService(ApplicationService):
             current_borrowed_count=member.current_borrowed_count,
             total_fines=member.total_fines,
             outstanding_fines=member.outstanding_fines,
-            created_at=member.creation_time or datetime.utcnow(),
-            created_by=member.creator_id,
-            updated_at=member.last_modification_time,
-            updated_by=member.last_modifier_id
+            creation_time=member.creation_time or datetime.utcnow(),
+            creator_id=member.creator_id,
+            last_modification_time=member.last_modification_time,
+            last_modifier_id=member.last_modifier_id
         )
 
 
@@ -529,10 +529,10 @@ class CirculationService(ApplicationService):
             fine_paid=loan.fine_paid,
             book=BookService(self.session)._map_to_book_dto(book) if book else None,
             member=MemberService(self.session)._map_to_member_dto(member) if member else None,
-            created_at=loan.creation_time or datetime.utcnow(),
-            created_by=loan.creator_id,
-            updated_at=loan.last_modification_time,
-            updated_by=loan.last_modifier_id
+            creation_time=loan.creation_time or datetime.utcnow(),
+            creator_id=loan.creator_id,
+            last_modification_time=loan.last_modification_time,
+            last_modifier_id=loan.last_modifier_id
         )
 
     async def _map_to_reservation_dto(self, reservation: ReservationModel) -> ReservationDto:
@@ -551,8 +551,8 @@ class CirculationService(ApplicationService):
             pickup_date=reservation.pickup_date,
             book=BookService(self.session)._map_to_book_dto(book) if book else None,
             member=MemberService(self.session)._map_to_member_dto(member) if member else None,
-            created_at=reservation.creation_time or datetime.utcnow(),
-            created_by=reservation.creator_id,
-            updated_at=reservation.last_modification_time,
-            updated_by=reservation.last_modifier_id
+            creation_time=reservation.creation_time or datetime.utcnow(),
+            creator_id=reservation.creator_id,
+            last_modification_time=reservation.last_modification_time,
+            last_modifier_id=reservation.last_modifier_id
         )
